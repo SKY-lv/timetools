@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TimeTools - 时间工具集</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;}
+.app{max-width:900px;margin:0 auto;padding:20px;}
+.header{text-align:center;margin-bottom:24px;}
+.header h1{font-size:1.5em;} .header h1 span{color:#f472b6;}
+.card{background:#1e293b;border-radius:12px;padding:20px;margin-bottom:16px;}
+.card h2{font-size:14px;margin-bottom:12px;color:#94a3b8;}
+.tools{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;}
+.tool{background:#0f172a;border-radius:8px;padding:16px;}
+.tool h3{font-size:13px;margin-bottom:12px;color:#f472b6;}
+.input-row{display:flex;gap:8px;margin-bottom:8px;}
+.input-row input,.input-row select{flex:1;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#e2e8f0;padding:8px 12px;font-size:13px;}
+.input-row input:focus,.input-row select:focus{outline:none;border-color:#f472b6;}
+.result{background:#1e293b;border-radius:6px;padding:10px;margin-top:8px;font-family:'Courier New',monospace;font-size:13px;}
+.result .label{color:#64748b;font-size:11px;}
+.result .value{color:#f472b6;margin-top:4px;}
+.btn{padding:8px 16px;background:#f472b6;color:#000;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;}
+.btn:hover{background:#ec4899;}
+.now-display{text-align:center;padding:20px;background:#0f172a;border-radius:12px;margin-bottom:16px;}
+.now-display .time{font-size:3em;font-weight:600;color:#f472b6;font-family:'Courier New',monospace;}
+.now-display .date{font-size:1.2em;color:#94a3b8;margin-top:8px;}
+.timezone-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;}
+.tz-item{background:#1e293b;border-radius:6px;padding:10px;text-align:center;}
+.tz-item .city{font-size:12px;color:#64748b;}
+.tz-item .time{font-size:14px;color:#f472b6;margin-top:4px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header"><h1>Time<span>Tools</span></h1></div>
+  
+  <div class="now-display">
+    <div class="time" id="now-time">00:00:00</div>
+    <div class="date" id="now-date">2026-04-06 星期一</div>
+  </div>
+  
+  <div class="card">
+    <h2>时区对照</h2>
+    <div class="timezone-grid" id="timezone-grid"></div>
+  </div>
+  
+  <div class="card">
+    <h2>工具</h2>
+    <div class="tools">
+      <div class="tool">
+        <h3>时间戳转换</h3>
+        <div class="input-row">
+          <input type="text" id="ts-input" placeholder="时间戳 (秒/毫秒)">
+          <button class="btn" onclick="tsConvert()">转换</button>
+        </div>
+        <div class="result" id="ts-result">
+          <div class="label">结果</div>
+          <div class="value">-</div>
+        </div>
+      </div>
+      
+      <div class="tool">
+        <h3>日期转时间戳</h3>
+        <div class="input-row">
+          <input type="datetime-local" id="date-input">
+          <button class="btn" onclick="dateConvert()">转换</button>
+        </div>
+        <div class="result" id="date-result">
+          <div class="label">时间戳</div>
+          <div class="value">-</div>
+        </div>
+      </div>
+      
+      <div class="tool">
+        <h3>时间差计算</h3>
+        <div class="input-row">
+          <input type="datetime-local" id="diff-start">
+          <input type="datetime-local" id="diff-end">
+        </div>
+        <button class="btn" onclick="diffCalc()" style="width:100%;margin-top:8px">计算</button>
+        <div class="result" id="diff-result">
+          <div class="label">差值</div>
+          <div class="value">-</div>
+        </div>
+      </div>
+      
+      <div class="tool">
+        <h3>倒计时</h3>
+        <div class="input-row">
+          <input type="datetime-local" id="countdown-target">
+          <button class="btn" onclick="startCountdown()">开始</button>
+        </div>
+        <div class="result" id="countdown-result">
+          <div class="label">剩余</div>
+          <div class="value">-</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+const timezones = [
+  { city: '北京', offset: 8 },
+  { city: '东京', offset: 9 },
+  { city: '纽约', offset: -5 },
+  { city: '伦敦', offset: 0 },
+  { city: '巴黎', offset: 1 },
+  { city: '悉尼', offset: 10 },
+];
+
+function updateNow() {
+  const now = new Date();
+  document.getElementById('now-time').textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
+  document.getElementById('now-date').textContent = 
+    now.toLocaleDateString('zh-CN') + ' ' + weekdays[now.getDay()];
+  
+  // Update timezone grid
+  const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+  document.getElementById('timezone-grid').innerHTML = timezones.map(tz => {
+    const time = new Date(utc + tz.offset * 3600000);
+    return `
+      <div class="tz-item">
+        <div class="city">${tz.city}</div>
+        <div class="time">${time.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function tsConvert() {
+  let ts = document.getElementById('ts-input').value.trim();
+  if (!ts) return;
+  
+  ts = parseInt(ts);
+  if (ts < 1e12) ts *= 1000; // Convert seconds to milliseconds
+  
+  const date = new Date(ts);
+  const result = document.getElementById('ts-result');
+  result.innerHTML = `
+    <div class="label">结果</div>
+    <div class="value">${date.toLocaleString('zh-CN')}</div>
+  `;
+}
+
+function dateConvert() {
+  const val = document.getElementById('date-input').value;
+  if (!val) return;
+  
+  const date = new Date(val);
+  const ts = Math.floor(date.getTime() / 1000);
+  const result = document.getElementById('date-result');
+  result.innerHTML = `
+    <div class="label">时间戳</div>
+    <div class="value">${ts} (秒)</div>
+  `;
+}
+
+function diffCalc() {
+  const start = document.getElementById('diff-start').value;
+  const end = document.getElementById('diff-end').value;
+  if (!start || !end) return;
+  
+  const diff = Math.abs(new Date(end) - new Date(start));
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const minutes = Math.floor((diff % 3600000) / 60000);
+  const seconds = Math.floor((diff % 60000) / 1000);
+  
+  const result = document.getElementById('diff-result');
+  result.innerHTML = `
+    <div class="label">差值</div>
+    <div class="value">${days}天 ${hours}时 ${minutes}分 ${seconds}秒</div>
+  `;
+}
+
+let countdownInterval = null;
+
+function startCountdown() {
+  const target = document.getElementById('countdown-target').value;
+  if (!target) return;
+  
+  if (countdownInterval) clearInterval(countdownInterval);
+  
+  const targetTime = new Date(target).getTime();
+  
+  countdownInterval = setInterval(() => {
+    const now = Date.now();
+    const diff = targetTime - now;
+    
+    if (diff <= 0) {
+      clearInterval(countdownInterval);
+      document.getElementById('countdown-result').innerHTML = `
+        <div class="label">状态</div>
+        <div class="value">已结束</div>
+      `;
+      return;
+    }
+    
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    
+    document.getElementById('countdown-result').innerHTML = `
+      <div class="label">剩余</div>
+      <div class="value">${days}天 ${hours}时 ${minutes}分 ${seconds}秒</div>
+    `;
+  }, 1000);
+}
+
+// Init
+setInterval(updateNow, 1000);
+updateNow();
+
+// Set default values
+const now = new Date();
+document.getElementById('ts-input').value = Math.floor(now.getTime() / 1000);
+document.getElementById('date-input').value = now.toISOString().slice(0, 16);
+</script>
+</body>
+</html>
